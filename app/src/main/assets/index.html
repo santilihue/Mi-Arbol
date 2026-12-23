@@ -87,7 +87,7 @@ body.noche .cab h1{color:#f4efe2}
     <div id="barras"></div>
     <div class="totales"><div>Toda la semana<strong id="total"></strong></div><div>Promedio por día<strong id="prom"></strong></div></div>
     <section id="apps" hidden><h3 id="appsTitulo"></h3><ul id="listaApps"></ul></section>
-    <p class="ayuda">Frutas: una por cada hora seguida con la pantalla apagada, de 8:00 a 23:00. De noche no cuentan. Prender la pantalla menos de 2 minutos no corta la hora.</p>
+    <p class="ayuda">Frutas: una por cada hora seguida sin desbloquear el celu, de 8:00 a 23:00. De noche no cuentan. Mirar la pantalla de bloqueo no corta la hora, y desbloquear menos de 2 minutos tampoco.</p>
     <button class="gris" id="cerrar">Cerrar</button>
   </div>
 </aside>
@@ -136,7 +136,7 @@ function horasValidas(a,b){
 }
 const app=window.Android, permiso=()=>!!app&&app.tienePermiso();
 function sincronizar(){
-  if(S.metodo!==2){S.uso={};S.metodo=2}
+  if(S.metodo!==3){S.uso={};S.metodo=3}
   const u=JSON.parse(app.usoPorDia());
   for(const k in u) S.uso[k]=Math.min(1440,Math.max(S.uso[k]||0,Math.round(u[k])));
 }

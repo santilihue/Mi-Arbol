@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
                 Map<String, Long> total = new HashMap<>();
                 String actual = null;
                 long inicio = 0;
+                boolean bloqueado = false;
                 while (ev.hasNextEvent()) {
                     ev.getNextEvent(e);
                     int tipo = e.getEventType();
@@ -119,8 +120,15 @@ public class MainActivity extends Activity {
                     boolean cierra = tipo == UsageEvents.Event.SCREEN_NON_INTERACTIVE
                             || ((tipo == UsageEvents.Event.ACTIVITY_PAUSED || tipo == UsageEvents.Event.ACTIVITY_STOPPED)
                             && e.getPackageName().equals(actual));
+                    if (tipo == UsageEvents.Event.KEYGUARD_SHOWN && !bloqueado) {
+                        if (actual != null) sumar(total, actual, e.getTimeStamp() - Math.max(inicio, desde));
+                        bloqueado = true;
+                    } else if (tipo == UsageEvents.Event.KEYGUARD_HIDDEN) {
+                        if (bloqueado) inicio = e.getTimeStamp();
+                        bloqueado = false;
+                    }
                     if ((abre || cierra) && actual != null) {
-                        sumar(total, actual, e.getTimeStamp() - Math.max(inicio, desde));
+                        if (!bloqueado) sumar(total, actual, e.getTimeStamp() - Math.max(inicio, desde));
                         actual = null;
                     }
                     if (abre) {
@@ -128,7 +136,7 @@ public class MainActivity extends Activity {
                         inicio = e.getTimeStamp();
                     }
                 }
-                if (actual != null) sumar(total, actual, hasta - Math.max(inicio, desde));
+                if (actual != null && !bloqueado) sumar(total, actual, hasta - Math.max(inicio, desde));
 
                 PackageManager pm = getPackageManager();
                 ResolveInfo casa = pm.resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
@@ -140,7 +148,24 @@ public class MainActivity extends Activity {
         if (ms > 0) total.put(app, total.getOrDefault(app, 0L) + ms);
     }
 
-    /** Cambios de pantalla: {momento, 1 si se encendió o 0 si se apagó}. */
+    /** "En uso" es pantalla encendida y celu desbloqueado. Devuelve {momento, 1 empieza o 0 termina}. */
+    static List<long[]> enUso(List<long[]> eventos) {
+        boolean encendida = false, bloqueado = false;
+        int antes = -1;
+        List<long[]> lista = new ArrayList<>();
+        for (long[] x : eventos) {
+            if (x[1] == UsageEvents.Event.SCREEN_INTERACTIVE) encendida = true;
+            else if (x[1] == UsageEvents.Event.SCREEN_NON_INTERACTIVE) encendida = false;
+            else if (x[1] == UsageEvents.Event.KEYGUARD_SHOWN) bloqueado = true;
+            else if (x[1] == UsageEvents.Event.KEYGUARD_HIDDEN) { bloqueado = false; encendida = true; }
+            else continue;
+            int uso = encendida && !bloqueado ? 1 : 0;
+            if (uso != antes) lista.add(new long[]{x[0], uso});
+            antes = uso;
+        }
+        return lista;
+    }
+
     private List<long[]> pantalla(long desde) {
         UsageStatsManager m = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
         UsageEvents ev = m.queryEvents(desde, System.currentTimeMillis());
@@ -148,19 +173,9 @@ public class MainActivity extends Activity {
         List<long[]> lista = new ArrayList<>();
         while (ev.hasNextEvent()) {
             ev.getNextEvent(e);
-            if (e.getEventType() == UsageEvents.Event.SCREEN_INTERACTIVE) lista.add(new long[]{e.getTimeStamp(), 1});
-            if (e.getEventType() == UsageEvents.Event.SCREEN_NON_INTERACTIVE) lista.add(new long[]{e.getTimeStamp(), 0});
+            lista.add(new long[]{e.getTimeStamp(), e.getEventType()});
         }
-        return lista;
-    }
-
-    private static String icono(Drawable d) {
-        Bitmap b = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, 72, 72);
-        d.draw(new Canvas(b));
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        b.compress(Bitmap.CompressFormat.PNG, 100, o);
-        return "data:image/png;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+        return enUso(lista);
     }
 
     private class Puente {
