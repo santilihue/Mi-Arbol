@@ -2,6 +2,9 @@ plugins { id "com.android.application" version "8.5.2" }
 android {
     namespace "com.santi.miarbol"
     compileSdk 34
+    signingConfigs {
+        debug { storeFile rootProject.file("firma.keystore") }
+    }
     defaultConfig {
         applicationId "com.santi.miarbol"
         minSdk 28

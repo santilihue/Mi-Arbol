@@ -17,8 +17,9 @@ jobs:
       # La misma firma en cada compilación permite actualizar sin desinstalar
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: firma-debug
+          path: firma.keystore
+          key: firma-v2
+      - run: test -f firma.keystore || keytool -genkeypair -keystore firma.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mi Arbol"
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk mi-arbol.apk
       - run: gh release create "v${{ github.run_number }}" mi-arbol.apk --title "Mi Árbol ${{ github.run_number }}" --notes "Descargá mi-arbol.apk e instalalo."
