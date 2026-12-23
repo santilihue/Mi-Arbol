@@ -87,7 +87,7 @@ body.noche .cab h1{color:#f4efe2}
     <div id="barras"></div>
     <div class="totales"><div>Toda la semana<strong id="total"></strong></div><div>Promedio por día<strong id="prom"></strong></div></div>
     <section id="apps" hidden><h3 id="appsTitulo"></h3><ul id="listaApps"></ul></section>
-    <p class="ayuda">Frutas: una por cada hora seguida con la pantalla apagada, de 8:00 a 23:00. De noche no cuentan.</p>
+    <p class="ayuda">Frutas: una por cada hora seguida con la pantalla apagada, de 8:00 a 23:00. De noche no cuentan. Prender la pantalla menos de 2 minutos no corta la hora.</p>
     <button class="gris" id="cerrar">Cerrar</button>
   </div>
 </aside>
@@ -136,15 +136,21 @@ function horasValidas(a,b){
 }
 const app=window.Android, permiso=()=>!!app&&app.tienePermiso();
 function sincronizar(){
+  if(S.metodo!==2){S.uso={};S.metodo=2}
   const u=JSON.parse(app.usoPorDia());
   for(const k in u) S.uso[k]=Math.min(1440,Math.max(S.uso[k]||0,Math.round(u[k])));
 }
+const pintarLuego=()=>setTimeout(()=>pintar());
 function revisar(){
   const ahora=Date.now();
   if(app){
     if(!permiso()) return;
     sincronizar();
-    if(S.plantado&&S.visto){const n=app.frutasDesde(S.visto); if(n) S.pendientes=Math.min(30,S.pendientes+n)}
+    if(S.plantado){
+      if(!S.marca) S.marca=S.visto||ahora;
+      const [n,marca]=app.frutasDesde(S.marca).split(',').map(Number);
+      if(n){S.pendientes=Math.min(30,S.pendientes+n); S.marca=marca; pintarLuego()}
+    }
     S.visto=ahora; guardar(); return;
   }
   if(S.plantado&&S.visto){const n=horasValidas(S.visto,ahora); if(n){S.pendientes+=n; S.visto=ahora; guardar(); pintar(); return}}
@@ -380,7 +386,7 @@ const panel=abrir=>{if(abrir){diaApps=null;revisar();pintar();verApps()}$('panel
 $('accion').onclick=()=>{
   if(app&&!permiso()){app.pedirPermiso();return}
   if(app&&S.plantado){revisar();pintar();return}
-  if(!S.plantado){S.plantado=true;S.visto=Date.now();guardar();pintar()}
+  if(!S.plantado){S.plantado=true;S.visto=Date.now();S.marca=Date.now();guardar();pintar()}
   else editar(clave(new Date()),'hoy');
 };
 $('guardar').onclick=()=>{

@@ -65,6 +65,81 @@ public class MainActivity extends Activity {
         return c;
     }
 
+    // Prender la pantalla menos de esto no corta la hora
+    private static final long DESCUIDO = 2 * 60000L;
+
+    static long[] contar(List<long[]> eventos, long marca, long ahora) {
+        long[] r = {0, marca};
+        long apagada = -1, prendida = -1;
+        for (long[] x : eventos) {
+            if (x[1] == 1) {
+                if (prendida < 0) prendida = x[0];
+            } else {
+                boolean descuido = apagada >= 0 && prendida >= 0 && x[0] - prendida < DESCUIDO;
+                if (!descuido && (prendida >= 0 || apagada < 0)) {
+                    if (apagada >= 0) tramo(apagada, prendida, marca, r);
+                    apagada = x[0];
+                }
+                prendida = -1;
+            }
+        }
+        if (apagada >= 0) tramo(apagada, prendida >= 0 ? prendida : ahora, marca, r);
+        return r;
+    }
+
+    /** Suma las horas completas de un descanso, solo de 8 a 23. */
+    private static void tramo(long desde, long hasta, long marca, long[] r) {
+        Calendar d = dia(desde, 8);
+        while (d.getTimeInMillis() < hasta) {
+            long ini = d.getTimeInMillis();
+            long fin = Math.min(hasta, dia(ini, 23).getTimeInMillis());
+            for (long t = Math.max(desde, ini) + HORA; t <= fin; t += HORA) {
+                if (t > marca) {
+                    r[0]++;
+                    r[1] = Math.max(r[1], t);
+                }
+            }
+            d.add(Calendar.DATE, 1);
+        }
+    }
+
+    /** Tiempo de cada app en primer plano entre dos momentos, sin contar la pantalla de inicio. */
+    private Map<String, Long> tiempos(long desde, long hasta) {
+                UsageStatsManager m = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+                // Se mira desde un rato antes para no perder la app abierta a medianoche
+                UsageEvents ev = m.queryEvents(desde - 3 * HORA, hasta);
+                UsageEvents.Event e = new UsageEvents.Event();
+                Map<String, Long> total = new HashMap<>();
+                String actual = null;
+                long inicio = 0;
+                while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e);
+                    int tipo = e.getEventType();
+                    boolean abre = tipo == UsageEvents.Event.ACTIVITY_RESUMED;
+                    boolean cierra = tipo == UsageEvents.Event.SCREEN_NON_INTERACTIVE
+                            || ((tipo == UsageEvents.Event.ACTIVITY_PAUSED || tipo == UsageEvents.Event.ACTIVITY_STOPPED)
+                            && e.getPackageName().equals(actual));
+                    if ((abre || cierra) && actual != null) {
+                        sumar(total, actual, e.getTimeStamp() - Math.max(inicio, desde));
+                        actual = null;
+                    }
+                    if (abre) {
+                        actual = e.getPackageName();
+                        inicio = e.getTimeStamp();
+                    }
+                }
+                if (actual != null) sumar(total, actual, hasta - Math.max(inicio, desde));
+
+                PackageManager pm = getPackageManager();
+                ResolveInfo casa = pm.resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+                if (casa != null) total.remove(casa.activityInfo.packageName);
+        return total;
+    }
+
+    private static void sumar(Map<String, Long> total, String app, long ms) {
+        if (ms > 0) total.put(app, total.getOrDefault(app, 0L) + ms);
+    }
+
     /** Cambios de pantalla: {momento, 1 si se encendió o 0 si se apagó}. */
     private List<long[]> pantalla(long desde) {
         UsageStatsManager m = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
@@ -97,34 +172,8 @@ public class MainActivity extends Activity {
                 long desde = ini.getTimeInMillis();
                 ini.add(Calendar.DATE, 1);
                 long hasta = Math.min(ini.getTimeInMillis(), System.currentTimeMillis());
-                UsageStatsManager m = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
-                // Se mira desde un rato antes para no perder la app abierta a medianoche
-                UsageEvents ev = m.queryEvents(desde - 3 * HORA, hasta);
-                UsageEvents.Event e = new UsageEvents.Event();
-                Map<String, Long> total = new HashMap<>();
-                String actual = null;
-                long inicio = 0;
-                while (ev.hasNextEvent()) {
-                    ev.getNextEvent(e);
-                    int tipo = e.getEventType();
-                    boolean abre = tipo == UsageEvents.Event.ACTIVITY_RESUMED;
-                    boolean cierra = tipo == UsageEvents.Event.SCREEN_NON_INTERACTIVE
-                            || ((tipo == UsageEvents.Event.ACTIVITY_PAUSED || tipo == UsageEvents.Event.ACTIVITY_STOPPED)
-                            && e.getPackageName().equals(actual));
-                    if ((abre || cierra) && actual != null) {
-                        sumar(total, actual, e.getTimeStamp() - Math.max(inicio, desde));
-                        actual = null;
-                    }
-                    if (abre) {
-                        actual = e.getPackageName();
-                        inicio = e.getTimeStamp();
-                    }
-                }
-                if (actual != null) sumar(total, actual, hasta - Math.max(inicio, desde));
-
                 PackageManager pm = getPackageManager();
-                ResolveInfo casa = pm.resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
-                if (casa != null) total.remove(casa.activityInfo.packageName);
+                Map<String, Long> total = tiempos(desde, hasta);
                 List<Map.Entry<String, Long>> orden = new ArrayList<>(total.entrySet());
                 orden.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
                 JSONArray lista = new JSONArray();
@@ -146,10 +195,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        private void sumar(Map<String, Long> total, String app, long ms) {
-            if (ms > 0) total.put(app, total.getOrDefault(app, 0L) + ms);
-        }
-
         @JavascriptInterface
         public boolean tienePermiso() {
             AppOpsManager a = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
@@ -162,31 +207,20 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
         }
 
-        /** Minutos de pantalla encendida por día, en los últimos 7 días. */
+        /** Minutos usando apps por día, en los últimos 7 días. */
         @JavascriptInterface
         public String usoPorDia() {
-            Calendar ini = dia(System.currentTimeMillis(), 0);
-            ini.add(Calendar.DATE, -6);
             SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
             JSONObject total = new JSONObject();
-            long encendida = -1;
-            List<long[]> lista = pantalla(ini.getTimeInMillis());
-            lista.add(new long[]{System.currentTimeMillis(), 0});
+            Calendar d = dia(System.currentTimeMillis(), 0);
+            d.add(Calendar.DATE, -6);
             try {
-                for (long[] x : lista) {
-                    if (x[1] == 1) {
-                        if (encendida < 0) encendida = x[0];
-                    } else if (encendida >= 0) {
-                        while (encendida < x[0]) {
-                            Calendar fin = dia(encendida, 0);
-                            fin.add(Calendar.DATE, 1);
-                            long corte = Math.min(x[0], fin.getTimeInMillis());
-                            String k = f.format(encendida);
-                            total.put(k, total.optDouble(k, 0) + (corte - encendida) / 60000.0);
-                            encendida = corte;
-                        }
-                        encendida = -1;
-                    }
+                while (d.getTimeInMillis() < System.currentTimeMillis()) {
+                    long desde = d.getTimeInMillis();
+                    d.add(Calendar.DATE, 1);
+                    long ms = 0;
+                    for (long t : tiempos(desde, Math.min(d.getTimeInMillis(), System.currentTimeMillis())).values()) ms += t;
+                    if (ms > 0) total.put(f.format(desde), ms / 60000.0);
                 }
             } catch (Exception ex) {
                 return "{}";
@@ -194,29 +228,13 @@ public class MainActivity extends Activity {
             return total.toString();
         }
 
-        /** Horas seguidas con la pantalla apagada, de 8 a 23, en descansos terminados después de "desde". */
+        /** Frutas ganadas después de "marca", como "cantidad,nuevaMarca". */
         @JavascriptInterface
-        public int frutasDesde(double desde) {
-            long marca = (long) desde;
-            long apagada = -1;
-            int frutas = 0;
-            for (long[] x : pantalla(marca - 24 * HORA)) {
-                if (x[1] == 0) {
-                    apagada = x[0];
-                } else if (apagada >= 0) {
-                    if (x[0] > marca) {
-                        Calendar d = dia(apagada, 8);
-                        while (d.getTimeInMillis() < x[0]) {
-                            long ini = d.getTimeInMillis();
-                            long fin = dia(ini, 23).getTimeInMillis();
-                            frutas += (int) (Math.max(0, Math.min(x[0], fin) - Math.max(apagada, ini)) / HORA);
-                            d.add(Calendar.DATE, 1);
-                        }
-                    }
-                    apagada = -1;
-                }
-            }
-            return Math.min(frutas, 15);
+        public String frutasDesde(double marca) {
+            long ahora = System.currentTimeMillis();
+            long desde = Math.max((long) marca, ahora - 7 * 24 * HORA) - 24 * HORA;
+            long[] r = contar(pantalla(desde), (long) marca, ahora);
+            return Math.min(r[0], 15) + "," + r[1];
         }
     }
 }
