@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi Árbol</title>
+<meta name="claude:search" content="Juego en el que plantás un árbol que crece si usás poco el celular y se achica si lo usás mucho. Anotás tu tiempo de pantalla, deslizás hacia abajo para ver la semana y juntás frutas por las horas nocturnas sin abrirlo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{font-family:Figtree,system-ui,sans-serif;color:#1f3329;user-select:none;-webkit-user-select:none}
+h1,h2,#titulo,.totales strong,#nfrutas{font-family:Fraunces,Georgia,serif;font-weight:600}
+button{font:inherit;border:0;cursor:pointer;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#escena{position:fixed;inset:0;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+#lienzo{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cab{position:relative;width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:flex-start}
+.cab h1{font-size:30px;letter-spacing:-.01em;color:#1f3329}
+body.noche .cab h1{color:#f4efe2}
+.vidrio{background:#fffaf0d9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 4px 18px #0b1d1422;color:#1f3329}
+#tirar{border-radius:20px;padding:7px 14px;margin-top:8px;font-size:14px;font-weight:500}
+.der{display:flex;gap:8px}
+#contador,#musica{height:46px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:8px}
+#contador{padding:0 16px;font-size:21px}
+#musica{width:46px}
+#musica .onda{display:none}#musica.on .onda{display:inline}#musica.on .mudo{display:none}
+#contador.pop{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.18)}}
+.tarjeta{position:relative;width:100%;max-width:420px;border-radius:26px;padding:16px 20px;text-align:center;background:#fffaf0;box-shadow:0 8px 30px #0b1d1433}
+.tarjeta p{font-size:14.5px;line-height:1.4}
+.tarjeta b{font-size:20px;display:block;margin-bottom:3px}
+#etapa{display:flex;justify-content:space-between;font-size:12px;color:#66766b;margin-top:10px}
+#riel{height:6px;border-radius:6px;background:#e5e0d0;margin-top:5px;overflow:hidden}
+#avance{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#8fb36a,#3f6f4c)}
+.principal{margin-top:12px;width:100%;background:#2f5a41;color:#fffaf0;border-radius:16px;padding:14px;font-size:16px;font-weight:600}
+.principal:active{transform:scale(.98)}
+.vuela{position:fixed;pointer-events:none;z-index:9;transition:all .8s cubic-bezier(.5,-.3,.6,1)}
+</style>
+<main id="escena">
+  <canvas id="lienzo" aria-label="Tu árbol"></canvas>
+  <header class="cab">
+    <div><h1>Mi Árbol</h1><button id="tirar" class="vidrio">Mi semana</button></div>
+    <div class="der">
+      <button id="musica" class="vidrio" aria-label="Música" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path class="mudo" d="M3 3l18 18"/></svg></button>
+      <div id="contador" class="vidrio" aria-label="Frutas juntadas"><svg width="24" height="24" viewBox="-12 -13 24 25" aria-hidden="true"><path d="M0-6C5-11 12-7 11 1S5 12 0 9C-5 12-10 9-11 1S-5-11 0-6Z" fill="#c8433a"/><path d="M0-6Q0-10 2-12" stroke="#5a3b25" stroke-width="1.8" fill="none"/><path d="M1-9Q5-13 9-10Q5-6 1-9Z" fill="#5f8f4e"/><ellipse cx="-6" cy="-2" rx="2" ry="3.5" fill="#fff" opacity=".45"/></svg><span id="nfrutas">0</span></div>
+    </div>
+  </header>
+  <section class="tarjeta" id="tarjeta">
+    <p><b id="titulo"></b><span id="texto"></span></p>
+    <div id="etapa"><span id="nombreEtapa"></span><span id="porciento"></span></div>
+    <div id="riel"><div id="avance"></div></div>
+    <button class="principal" id="accion"></button>
+  </section>
+</main>
+
+<style>
+#panel{position:fixed;left:0;right:0;top:0;max-height:92%;overflow-y:auto;overscroll-behavior:contain;background:#fffdf6;border-radius:0 0 30px 30px;padding:calc(env(safe-area-inset-top) + 18px) 18px 16px;transform:translateY(-105%);transition:transform .4s;box-shadow:0 12px 40px #0005;z-index:5;visibility:hidden}
+#panel.abierto{transform:none;visibility:visible}
+.dentro{max-width:440px;margin:0 auto}
+#barras{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:14px 0}
+.dia{background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+.pista{height:140px;width:100%;background:#eef2e6;border-radius:10px;display:flex;align-items:flex-end;overflow:hidden}
+.barra{width:100%;border-radius:10px;transition:height .6s}
+.hoy span:last-child{font-weight:700;background:#23402f;color:#fff;border-radius:10px;padding:0 6px}
+.totales{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.totales div{background:#eef6e4;border-radius:16px;padding:10px;text-align:center}
+.totales strong{display:block;font-size:22px}
+.ayuda{font-size:13px;line-height:1.4;margin:10px 0;color:#5a6b5f}
+.gris{width:100%;background:#eee9dc;border-radius:16px;padding:11px;margin-top:8px}
+</style>
+<aside id="panel" aria-label="Uso semanal">
+  <div class="dentro">
+    <h2>Mi semana</h2>
+    <p class="ayuda">Tiempo con la pantalla encendida.</p>
+    <div id="barras"></div>
+    <div class="totales"><div>Toda la semana<strong id="total"></strong></div><div>Promedio por día<strong id="prom"></strong></div></div>
+    <p class="ayuda">Frutas: una por cada hora seguida con la pantalla apagada, de 8:00 a 23:00. De noche no cuentan.</p>
+    <button class="gris" id="cerrar">Cerrar</button>
+  </div>
+</aside>
+
+<style>
+#modal{position:fixed;inset:0;background:#0008;z-index:8;display:none;align-items:center;justify-content:center;padding:20px}
+#modal.abierto{display:flex}
+#modal .tarjeta{background:#fff}
+.campos{display:flex;gap:12px;margin-top:12px}
+.campos label{flex:1;font-size:14px}
+.campos input{width:100%;font:600 28px Fraunces,Georgia,serif;text-align:center;padding:8px;border:2px solid #cfe0c4;border-radius:14px;color:#23402f}
+</style>
+<div id="modal">
+  <div class="tarjeta">
+    <b id="mtitulo"></b>
+    <div class="campos">
+      <label>Horas<input id="horas" type="number" inputmode="numeric" min="0" max="24" placeholder="0"></label>
+      <label>Minutos<input id="mins" type="number" inputmode="numeric" min="0" max="59" placeholder="0"></label>
+    </div>
+    <button class="principal" id="guardar">Guardar</button>
+    <button class="gris" id="cancelar">Cancelar</button>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE='miArbol.v1', HORA=36e5, DESDE=8, HASTA=23;
+let S={plantado:false,uso:{},frutas:0,pendientes:0,visto:0};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(CLAVE)||'{}'))}catch(e){}
+const guardar=()=>{try{localStorage.setItem(CLAVE,JSON.stringify(S))}catch(e){}};
+const clave=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const fmt=m=>Math.floor(m/60)+'h '+String(Math.round(m%60)).padStart(2,'0')+'m';
+let editando=clave(new Date());
+
+/* horas completas y seguidas, solo entre las 8:00 y las 23:00 */
+function horasValidas(a,b){
+  let n=0; const d=new Date(a); d.setHours(0,0,0,0);
+  while(d.getTime()<=b){
+    const ini=new Date(d); ini.setHours(DESDE,0,0,0);
+    const fin=new Date(d); fin.setHours(HASTA,0,0,0);
+    n+=Math.floor(Math.max(0,Math.min(b,+fin)-Math.max(a,+ini))/HORA);
+    if(n>=15) return 15;
+    d.setDate(d.getDate()+1);
+  }
+  return n;
+}
+const app=window.Android, permiso=()=>!!app&&app.tienePermiso();
+function sincronizar(){
+  const u=JSON.parse(app.usoPorDia());
+  for(const k in u) S.uso[k]=Math.min(1440,Math.max(S.uso[k]||0,Math.round(u[k])));
+}
+function revisar(){
+  const ahora=Date.now();
+  if(app){
+    if(!permiso()) return;
+    sincronizar();
+    if(S.plantado&&S.visto){const n=app.frutasDesde(S.visto); if(n) S.pendientes=Math.min(30,S.pendientes+n)}
+    S.visto=ahora; guardar(); return;
+  }
+  if(S.plantado&&S.visto){const n=horasValidas(S.visto,ahora); if(n){S.pendientes+=n; S.visto=ahora; guardar(); pintar(); return}}
+  S.visto=ahora; guardar();
+}
+
+function usoActual(){
+  const hoy=clave(new Date()); if(hoy in S.uso) return S.uso[hoy];
+  const k=Object.keys(S.uso).filter(x=>x<hoy).sort().pop(); return k?S.uso[k]:null;
+}
+/* crecimiento: se acumula día a día y con cada hora sin celu */
+function crecimiento(){
+  let g=.1;
+  Object.keys(S.uso).sort().forEach(k=>{const m=S.uso[k];
+    g+=m<=120?.1:m<=180?.07:m<=240?.04:m<=300?.01:m<=420?-.05:-.09;
+    g=Math.max(.06,Math.min(1,g))});
+  return Math.min(1,g+(S.frutas+S.pendientes)*.012);
+}
+function pintar(){
+  const h=new Date().getHours(); document.body.classList.toggle('noche',h>=20||h<7);
+  const hoy=S.uso[clave(new Date())], g=crecimiento(), activo=h>=DESDE&&h<HASTA;
+  $('nfrutas').textContent=S.frutas;
+  let t,x,b;
+  if(!S.plantado){t='Tu semilla te espera';x='Plantala y cuidala usando menos el celular.';b='Plantar mi árbol'}
+  else{
+    b=hoy===undefined?'Anotar mi uso de hoy':'Actualizar uso de hoy';
+    if(S.pendientes){t=S.pendientes>1?`Hay ${S.pendientes} frutas`:'Hay una fruta';x='Tocalas para juntarlas.'}
+    else if(hoy===undefined){t='¿Cuánto usaste el celu hoy?';x=activo?'Anotalo y mirá cómo cambia tu árbol.':'Las frutas están desactivadas hasta las 8:00.'}
+    else{t='Hoy: '+fmt(hoy);x=hoy<=180?'Muy bien. Tu árbol está creciendo con fuerza.':hoy<=300?'Va bien. Con un rato menos crece más.':hoy<=420?'Se está achicando. Dejá el celu un rato.':'Sus hojas se están secando. Dale un descanso.'}
+  }
+  if(app){
+    if(!permiso()){t='Permiso para ver tu uso';x='Tocá el botón, elegí Mi Árbol y activá el acceso a datos de uso.';b='Dar permiso'}
+    else if(S.plantado){b='Actualizar';if(!S.pendientes&&hoy===undefined){t='Todo listo';x='Tu uso de hoy va a aparecer en un rato.'}}
+  }
+  $('titulo').textContent=t; $('texto').textContent=x; $('accion').textContent=b;
+  const et=!S.plantado?'Semilla':g<.2?'Brote':g<.4?'Plantín':g<.65?'Árbol joven':g<.9?'Árbol':'Árbol pleno';
+  $('nombreEtapa').textContent=et; $('porciento').textContent=(S.plantado?Math.round(g*100):0)+'%';
+  $('avance').style.width=(S.plantado?g*100:0)+'%';
+  semana();
+}
+
+/* ---------- dibujo ---------- */
+const cv=$('lienzo'), cx=cv.getContext('2d');
+let W=0,H=0,suelo=0,escala=1,gVista=0,frutasEnPantalla=[],antes=0;
+let semillaAz=7; const azar=()=>(semillaAz=(semillaAz*16807)%2147483647)/2147483647;
+function rama(ang,largo,prof){
+  const r={ang,largo,prof,fase:azar()*6.28,tono:Math.floor(azar()*3),giro:azar()*6.28,hijas:[]};
+  if(prof<7){
+    const n=prof<2?3:2;
+    for(let i=0;i<n;i++){
+      const ab=(i-(n-1)/2)*(n===3?.5:.64);
+      r.hijas.push(rama(ab+(azar()-.5)*.3,largo*(.75+azar()*.12),prof+1));
+    }
+  }
+  return r;
+}
+const raiz=rama(0,92,0);
+function ramillete(col){
+  const c=document.createElement('canvas'); c.width=c.height=96; const x=c.getContext('2d');
+  for(let i=0;i<26;i++){
+    const a=azar()*6.28,d=Math.sqrt(azar())*32;
+    x.save(); x.translate(48+Math.cos(a)*d,48+Math.sin(a)*d); x.rotate(azar()*6.28);
+    x.fillStyle=col[i<9?0:i<19?1:2];
+    x.beginPath(); x.moveTo(-12,0); x.quadraticCurveTo(0,-8,12,0); x.quadraticCurveTo(0,8,-12,0); x.fill();
+    x.strokeStyle='#ffffff30'; x.lineWidth=.8; x.beginPath(); x.moveTo(-10,0); x.lineTo(9,0); x.stroke();
+    x.restore();
+  }
+  return c;
+}
+const HOJAS={
+  sano:[ramillete(['#24503a','#2f6a45','#3f7f4e']),ramillete(['#2f6a45','#4a8a52','#66a35c']),ramillete(['#3f7f4e','#6aa55a','#93bd68'])],
+  medio:[ramillete(['#4d6332','#63793a','#7c8d42']),ramillete(['#657a39','#84933f','#a0a84a']),ramillete(['#7d8c40','#a3a94b','#c0bd5c'])],
+  seco:[ramillete(['#70481f','#8c5a26','#a66d2c']),ramillete(['#8c5a26','#b07a30','#c8913d']),ramillete(['#9a6b30','#c29442','#d6ad5a'])]
+};
+const estrellas=[...Array(70)].map(()=>[azar(),azar()*.6,azar()*1.3+.4,azar()*6.28]);
+const motas=[...Array(18)].map(()=>[azar(),azar(),azar()*6.28,.4+azar()]);
+const pasto=[...Array(150)].map(()=>[azar(),azar(),5+azar()*11,azar()*6.28]);
+
+function medir(){
+  const d=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+  cv.width=W*d; cv.height=H*d; cx.setTransform(d,0,0,d,0,0);
+  suelo=$('tarjeta').getBoundingClientRect().top-34;
+  escala=Math.min((suelo-120)/500,W/510,1.25); escala=Math.max(escala,.25);
+}
+function colina(y,amp,c1,c2,fase){
+  const gr=cx.createLinearGradient(0,y-amp,0,H); gr.addColorStop(0,c1); gr.addColorStop(1,c2); cx.fillStyle=gr;
+  cx.beginPath(); cx.moveTo(0,H); cx.lineTo(0,y);
+  for(let x=0;x<=W+20;x+=20) cx.lineTo(x,y+Math.sin(x/W*4+fase)*amp);
+  cx.lineTo(W,H); cx.fill();
+}
+function fondo(t,noche){
+  const h=new Date().getHours(), tarde=h>=17&&h<20;
+  const cols=noche?['#0d1630','#233356','#5b5a7c']:tarde?['#6f8fb5','#e3b59c','#f6dcae']:['#8fbfd8','#cfe4de','#f5ead0'];
+  const gr=cx.createLinearGradient(0,0,0,suelo); cols.forEach((c,i)=>gr.addColorStop(i/2,c)); cx.fillStyle=gr; cx.fillRect(0,0,W,H);
+  if(noche) estrellas.forEach(e=>{cx.globalAlpha=.45+.4*Math.sin(t*.8+e[3]);cx.fillStyle='#fff';cx.beginPath();cx.arc(e[0]*W,e[1]*suelo,e[2],0,7);cx.fill()});
+  cx.globalAlpha=1;
+  const ax=W*.18,ay=Math.max(150,suelo*.27);
+  const halo=cx.createRadialGradient(ax,ay,10,ax,ay,90); halo.addColorStop(0,noche?'#dfe4ff55':'#fff1bd99'); halo.addColorStop(1,'#fff0');
+  cx.fillStyle=halo; cx.fillRect(ax-90,ay-90,180,180);
+  cx.fillStyle=noche?'#eeedf5':'#ffe9a8'; cx.beginPath(); cx.arc(ax,ay,25,0,7); cx.fill();
+  colina(suelo-62,20,noche?'#36466a':'#a9c6ae',noche?'#202d48':'#8fb294',1);
+  colina(suelo-24,15,noche?'#27413f':'#7ea873',noche?'#162a2a':'#5d8a58',3.2);
+  colina(suelo+6,5,noche?'#2c4a35':'#6b9a55',noche?'#14261d':'#3d6a40',5);
+}
+function manzana(x,y,r){
+  const gr=cx.createRadialGradient(x-r*.35,y-r*.35,r*.1,x,y,r*1.15); gr.addColorStop(0,'#f28b6b'); gr.addColorStop(.45,'#cf463b'); gr.addColorStop(1,'#8d2529');
+  cx.fillStyle=gr; cx.beginPath(); cx.moveTo(x,y-r*.6);
+  cx.bezierCurveTo(x+r*.6,y-r*1.2,x+r*1.35,y-r*.5,x+r,y+r*.35);
+  cx.bezierCurveTo(x+r*.7,y+r*1.15,x+r*.25,y+r*1.05,x,y+r*.85);
+  cx.bezierCurveTo(x-r*.25,y+r*1.05,x-r*.7,y+r*1.15,x-r,y+r*.35);
+  cx.bezierCurveTo(x-r*1.35,y-r*.5,x-r*.6,y-r*1.2,x,y-r*.6); cx.fill();
+  cx.strokeStyle='#4a2f1d'; cx.lineWidth=r*.16; cx.lineCap='round'; cx.beginPath(); cx.moveTo(x,y-r*.6); cx.quadraticCurveTo(x,y-r,x+r*.2,y-r*1.25); cx.stroke();
+  cx.fillStyle='#6f9d55'; cx.beginPath(); cx.moveTo(x+r*.1,y-r); cx.quadraticCurveTo(x+r*.55,y-r*1.5,x+r*.95,y-r*1.1); cx.quadraticCurveTo(x+r*.5,y-r*.7,x+r*.1,y-r); cx.fill();
+}
+function cuadro(ms){
+  const t=ms/1000, dt=Math.min(.05,t-antes); antes=t;
+  const noche=document.body.classList.contains('noche');
+  const meta=S.plantado?crecimiento():0;
+  /* crece de a poco */
+  gVista+=Math.sign(meta-gVista)*Math.min(Math.abs(meta-gVista),dt*.07);
+  fondo(t,noche);
+  const bx=W/2, by=suelo+10, g=gVista, u=usoActual();
+  const hojas=HOJAS[u!==null&&u>420?'seco':u!==null&&u>240?'medio':'sano'];
+  cx.fillStyle='#00000026'; cx.beginPath(); cx.ellipse(bx,by+3,(40+g*120)*escala,(9+g*9)*escala,0,0,7); cx.fill();
+  cx.fillStyle='#6d4a31'; cx.beginPath(); cx.ellipse(bx,by+2,46*Math.max(escala,.6),10*Math.max(escala,.6),0,0,7); cx.fill();
+  const tips=[];
+  if(!S.plantado){
+    cx.fillStyle='#b98955'; cx.beginPath(); cx.ellipse(bx,by-9+Math.sin(t*2)*2,9,13,.5,0,7); cx.fill();
+  }else{
+    const copas=[];
+    const s=escala*(.3+.7*g);
+    cx.lineCap='round';
+    const trazar=(r,x,y,ang,p)=>{
+      const a=ang+r.ang+Math.sin(t*.9+r.fase)*.006*r.prof;
+      const L=r.largo*s*p, x2=x+Math.sin(a)*L, y2=y-Math.cos(a)*L;
+      cx.strokeStyle=r.prof<3?'#5d412d':'#765439';
+      cx.lineWidth=Math.max(1,23*Math.pow(.68,r.prof)*s*(.35+.65*g)*(.4+.6*p));
+      cx.beginPath(); cx.moveTo(x,y); cx.quadraticCurveTo(x+Math.sin(a-r.ang*.4)*L*.5,y-Math.cos(a-r.ang*.4)*L*.5,x2,y2); cx.stroke();
+      const sig=Math.max(0,Math.min(1,(g-.05-(r.prof+1)*.11)/.16));
+      if(r.hijas.length&&sig>0) r.hijas.forEach(h=>trazar(h,x2,y2,a,sig));
+      if(sig<1) copas.push([x2,y2,(1-sig*.75)*p,r]);
+      if(r.prof>=3&&r.hijas.length&&sig>0) copas.push([x2,y2,sig*.9,r]);
+      if(!r.hijas.length&&p>.5) tips.push([x2,y2]);
+    };
+    trazar(raiz,bx,by,0,Math.min(1,.25+g*3));
+    copas.forEach(([x,y,k,r])=>{
+      const tam=Math.max((66+Math.max(0,3-r.prof)*8)*s*k*(.8+.2*g),r.prof<2?46*escala*k:0);
+      cx.save(); cx.translate(x,y); cx.rotate(r.giro+Math.sin(t*1.4+r.fase)*.07);
+      cx.drawImage(hojas[r.tono],-tam/2,-tam/2,tam,tam); cx.restore();
+    });
+    if(!tips.length) copas.forEach(c=>tips.push([c[0],c[1]]));
+  }
+  /* pasto */
+  cx.lineWidth=1.4; cx.strokeStyle=noche?'#4d7251':'#8dbb68';
+  pasto.forEach(p=>{const x=p[0]*W,y=suelo+14+p[1]*(H-suelo-14);cx.beginPath();cx.moveTo(x,y);cx.quadraticCurveTo(x,y-p[2]*.6,x+Math.sin(t+p[3])*3,y-p[2]);cx.stroke()});
+  /* frutas */
+  frutasEnPantalla=[];
+  const n=Math.min(S.pendientes,9);
+  for(let i=0;i<n;i++){
+    let x,y; const enArbol=g>=.45&&tips.length>20;
+    if(enArbol){const p=tips[Math.floor((i*.618+.07)%1*tips.length)];x=p[0];y=p[1]+8+Math.sin(t*1.5+i)*1.5}
+    else{x=bx+(i%2?1:-1)*(62+Math.floor(i/2)*27);y=by+4}
+    manzana(x,y,13); frutasEnPantalla.push([x,y]);
+  }
+  /* motas de luz o luciérnagas */
+  motas.forEach(m=>{const x=(m[0]*W+Math.sin(t*.2*m[3]+m[2])*40),y=suelo*(.35+m[1]*.65)+Math.cos(t*.3*m[3]+m[2])*25;
+    cx.globalAlpha=(noche?.5:.3)+.3*Math.sin(t*m[3]+m[2]);cx.fillStyle=noche?'#ffe89a':'#fffbe8';cx.beginPath();cx.arc(x,y,2,0,7);cx.fill()});
+  cx.globalAlpha=1;
+  requestAnimationFrame(cuadro);
+}
+
+/* ---------- música tranquila generada en el momento ---------- */
+let audio=null,salida,eco,sonando=false,reloj,paso=0;
+function nota(f,cuando,dur,vol,ataque){
+  const o=audio.createOscillator(),v=audio.createGain(); o.type='sine'; o.frequency.value=f;
+  v.gain.setValueAtTime(0,cuando); v.gain.linearRampToValueAtTime(vol,cuando+ataque); v.gain.exponentialRampToValueAtTime(.0001,cuando+dur);
+  o.connect(v); v.connect(salida); v.connect(eco); o.start(cuando); o.stop(cuando+dur+.1);
+}
+function compas(){
+  const acordes=[[130.8,196,329.6,493.9],[110,164.8,261.6,392],[87.3,174.6,261.6,329.6],[98,196,293.7,440]];
+  const melodia=[523.3,587.3,659.3,784,880,1046.5], ya=audio.currentTime+.05;
+  acordes[paso++%4].forEach(f=>nota(f,ya,7.5,.045,2.2));
+  for(let i=0;i<5;i++) if(Math.random()<.7) nota(melodia[Math.floor(Math.random()*melodia.length)],ya+i*1.2+.4,3,.035,.03);
+}
+function sonar(si){
+  if(si){
+    if(!audio){
+      const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return;
+      audio=new AC(); salida=audio.createGain(); salida.gain.value=.9; salida.connect(audio.destination);
+      eco=audio.createDelay(1); eco.delayTime.value=.45; const vuelta=audio.createGain(); vuelta.gain.value=.38;
+      const filtro=audio.createBiquadFilter(); filtro.frequency.value=1800;
+      eco.connect(filtro); filtro.connect(vuelta); vuelta.connect(eco); filtro.connect(salida);
+    }
+    audio.resume(); clearInterval(reloj); compas(); reloj=setInterval(compas,6000);
+  }else if(audio){clearInterval(reloj);audio.suspend()}
+}
+function ponerMusica(si){
+  sonando=si; $('musica').classList.toggle('on',si); $('musica').setAttribute('aria-pressed',si); sonar(si);
+}
+let musicaTocada=false;
+$('musica').onclick=()=>{musicaTocada=true;ponerMusica(!sonando)};
+addEventListener('click',e=>{if(!musicaTocada&&!e.target.closest('#musica')){musicaTocada=true;ponerMusica(true)}},true);
+
+function semana(){
+  const hoy=new Date(), lun=new Date(hoy); lun.setHours(12,0,0,0); lun.setDate(hoy.getDate()-(hoy.getDay()+6)%7);
+  const dias=[...Array(7)].map((_,i)=>{const d=new Date(lun);d.setDate(lun.getDate()+i);return d});
+  const vals=dias.map(d=>S.uso[clave(d)]), max=Math.max(360,...vals.filter(v=>v!==undefined));
+  const nom=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+  $('barras').innerHTML=dias.map((d,i)=>{const v=vals[i],k=clave(d),fut=k>clave(hoy);
+    const c=v>420?'#e0663f':v>240?'#e9b93c':'#4cb564';
+    return `<button class="dia ${k===clave(hoy)?'hoy':''}" data-k="${k}" data-n="${nom[i]} ${d.getDate()}" ${fut?'disabled style="opacity:.4"':''}><span>${v===undefined?'–':Math.floor(v/60)+':'+String(v%60).padStart(2,'0')}</span><span class="pista"><span class="barra" style="height:${v===undefined?0:Math.max(3,v/max*100)}%;background:${c}"></span></span><span>${nom[i]}</span></button>`}).join('');
+  const hay=vals.filter(v=>v!==undefined), tot=hay.reduce((a,b)=>a+b,0);
+  $('total').textContent=fmt(tot); $('prom').textContent=hay.length?fmt(tot/hay.length):'–';
+}
+
+function editar(k,nombre){
+  editando=k; const v=S.uso[k];
+  $('mtitulo').textContent='Tiempo de pantalla: '+nombre;
+  $('horas').value=v===undefined?'':Math.floor(v/60); $('mins').value=v===undefined?'':v%60;
+  $('modal').classList.add('abierto');
+}
+const panel=abrir=>$('panel').classList.toggle('abierto',abrir);
+
+$('accion').onclick=()=>{
+  if(app&&!permiso()){app.pedirPermiso();return}
+  if(app&&S.plantado){revisar();pintar();return}
+  if(!S.plantado){S.plantado=true;S.visto=Date.now();guardar();pintar()}
+  else editar(clave(new Date()),'hoy');
+};
+$('guardar').onclick=()=>{
+  const h=Math.max(0,parseInt($('horas').value)||0), m=Math.max(0,parseInt($('mins').value)||0);
+  S.uso[editando]=Math.min(1440,h*60+m); guardar(); $('modal').classList.remove('abierto'); pintar();
+};
+$('cancelar').onclick=()=>$('modal').classList.remove('abierto');
+$('barras').onclick=e=>{const b=e.target.closest('.dia'); if(!app&&b&&!b.disabled)editar(b.dataset.k,b.dataset.n)};
+$('tirar').onclick=()=>panel(true);
+$('cerrar').onclick=()=>panel(false);
+
+cv.onclick=e=>{
+  const i=frutasEnPantalla.findIndex(p=>Math.hypot(p[0]-e.clientX,p[1]-e.clientY)<28);
+  if(i<0||!S.pendientes)return;
+  const p=frutasEnPantalla[i], d=$('contador').getBoundingClientRect();
+  const v=document.createElement('div'); v.className='vuela'; v.innerHTML=$('contador').querySelector('svg').outerHTML;
+  v.style.left=p[0]-12+'px'; v.style.top=p[1]-12+'px'; document.body.appendChild(v);
+  S.pendientes--; S.frutas++; guardar(); pintar(); $('nfrutas').textContent=S.frutas-1;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{v.style.left=d.left+14+'px';v.style.top=d.top+11+'px';v.style.opacity=.5}));
+  setTimeout(()=>{v.remove();$('nfrutas').textContent=S.frutas;const c=$('contador');c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop')},820);
+};
+
+/* deslizar */
+let y0=null;
+$('escena').addEventListener('pointerdown',e=>y0=e.clientY);
+addEventListener('pointerup',e=>{if(y0!==null&&e.clientY-y0>60)panel(true);y0=null});
+addEventListener('pointercancel',()=>y0=null);
+
+/* avisos de la app */
+window.pausar=()=>{sonar(false)};
+window.volver=()=>{revisar();pintar();if(sonando)sonar(true)};
+/* tiempo */
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){revisar();pintar();if(sonando)sonar(true)}else{S.visto=Date.now();guardar();sonar(false)}
+});
+setInterval(()=>{if(document.visibilityState==='visible')revisar()},10000);
+setInterval(pintar,60000);
+revisar(); pintar(); medir(); gVista=S.plantado?crecimiento()*.5:0;
+addEventListener('resize',medir);
+new ResizeObserver(medir).observe($('tarjeta'));
+requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

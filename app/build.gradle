@@ -1,0 +1,12 @@
+plugins { id "com.android.application" version "8.5.2" }
+android {
+    namespace "com.santi.miarbol"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.santi.miarbol"
+        minSdk 28
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
