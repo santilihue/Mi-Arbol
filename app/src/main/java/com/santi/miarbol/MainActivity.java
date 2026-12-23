@@ -178,6 +178,15 @@ public class MainActivity extends Activity {
         return enUso(lista);
     }
 
+    private static String icono(Drawable d) {
+        Bitmap b = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888);
+        d.setBounds(0, 0, 72, 72);
+        d.draw(new Canvas(b));
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        return "data:image/png;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+    }
+
     private class Puente {
         /** Apps usadas en un día (yyyy-MM-dd), de más a menos minutos. */
         @JavascriptInterface
